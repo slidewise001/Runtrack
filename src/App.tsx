@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
-import { Activity, ArrowUpRight, Clock3, Footprints, LocateFixed, MapPin, Pause, Play, Route, RotateCcw, ShieldCheck, Square, Timer, TrendingUp } from 'lucide-react';
+import { Activity, ArrowUpRight, Clock3, Footprints, LocateFixed, MapPin, Pause, Play, Route, RotateCcw, ShieldCheck, Square, TrendingUp } from 'lucide-react';
 
 type Point = { lat: number; lng: number; accuracy: number; at: number };
 type Session = { id: string; kind: 'Run' | 'Walk'; date: string; distance: number; seconds: number; pace: string };
