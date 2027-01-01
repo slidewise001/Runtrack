@@ -17,9 +17,9 @@ export function createStepDetector(onSteps: (n: number) => void) {
     if (gap < 260 || height > 25) return;                    // too fast, or a hard knock
     lastPeak = t;
     level = level * 0.8 + Math.min(height, 6) * 0.2;
-    if (gap > 2000) { streak = 1; return; }
+    if (gap > 2500) { streak = 1; return; }
     streak += 1;
-    if (streak === 6) onSteps(6);                            // ignore random shakes
-    else if (streak > 6) onSteps(1);
+    if (streak === 4) onSteps(4);                            // ignore random shakes
+    else if (streak > 4) onSteps(1);
   };
 }

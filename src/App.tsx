@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import { createStepDetector } from './steps';
+import SessionDetail, { type SavedRoute } from './SessionDetail';
 import { Activity, ArrowUpRight, Clock3, Footprints, LocateFixed, MapPin, Pause, Play, Route, RotateCcw, Square, TrendingUp } from 'lucide-react';
 
 type Point = { lat: number; lng: number; accuracy: number; at: number };
-type Session = { id: string; kind: 'Run' | 'Walk'; date: string; distance: number; seconds: number; pace: string; steps?: number };
+type Session = { id: string; kind: 'Run' | 'Walk'; date: string; distance: number; seconds: number; pace: string; steps?: number; route?: SavedRoute };
 const savedKey = 'runtrack-phase1-sessions';
 const fmtTime = (s: number) => `${String(Math.floor(s/3600)).padStart(2,'0')}:${String(Math.floor((s%3600)/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
 const fmtDistance = (m: number) => (m/1000).toFixed(2);
@@ -26,8 +27,11 @@ export default function App() {
  const [gpsMessage,setGpsMessage]=useState('Location access is needed to record your route.');
  const [sessions,setSessions]=useState<Session[]>(()=>{try{return JSON.parse(localStorage.getItem(savedKey)||'[]')}catch{return[]}});
  const watchId=useRef<number|null>(null), mapRef=useRef<L.Map|null>(null), lineRef=useRef<L.Polyline|null>(null), markerRef=useRef<L.CircleMarker|null>(null), lastPoint=useRef<Point|null>(null), newSegment=useRef(true), bankedMs=useRef(0), detector=useRef(createStepDetector(n=>setSteps(v=>v+n)));
+ const [openId,setOpenId]=useState<string|null>(null);
+ const open=sessions.find(s=>s.id===openId);
+ const remove=(id:string)=>{if(window.confirm('Delete this record? This cannot be undone.')){setSessions(list=>list.filter(s=>s.id!==id));setOpenId(null)}};
  const elapsed=useMemo(()=>fmtTime(seconds),[seconds]);
- useEffect(()=>{localStorage.setItem(savedKey,JSON.stringify(sessions))},[sessions]);
+ useEffect(()=>{try{localStorage.setItem(savedKey,JSON.stringify(sessions))}catch{setGpsMessage('Phone storage is full. Delete old records.')}},[sessions]);
  useEffect(()=>{
   if(status!=='tracking')return;
   const started=Date.now();
@@ -100,7 +104,7 @@ export default function App() {
  const resume=()=>{askMotion();newSegment.current=true;if(startGPS())setStatus('tracking')};
  const finish=()=>{
   stopGPS();setStatus('finished');
-  if(meters>0||seconds>0){const s:Session={id:String(Date.now()),kind,date:new Date().toLocaleString(),distance:meters,seconds,pace:paceText(seconds,meters),steps};setSessions(prev=>[s,...prev].slice(0,20))}
+  if(meters>0||seconds>0||steps>0){const s:Session={id:String(Date.now()),kind,date:new Date().toLocaleString(),distance:meters,seconds,pace:paceText(seconds,meters),steps,route:points.map(seg=>seg.map(p=>[+p.lat.toFixed(5),+p.lng.toFixed(5)] as [number,number]))};setSessions(prev=>[s,...prev].slice(0,100))}
  };
  const reset=()=>{stopGPS();setStatus('idle');clearSession();setGps('off');setGpsMessage('Location access is needed to record your route.')};
  const totalKm=sessions.reduce((a,s)=>a+s.distance,0)/1000;
@@ -133,9 +137,10 @@ export default function App() {
     <div className="panel map-panel"><div className="map-heading"><div><p className="eyebrow">YOUR ROUTE</p><h2>Live GPS map</h2></div><span className="map-pin"><MapPin size={16}/></span></div><div className="map-canvas"><div id="route-map"/>{!points.length&&<div className="map-placeholder"><LocateFixed size={24}/><span>Your route will appear here</span><small>Start a session to begin GPS tracking</small></div>}</div><div className="map-foot"><span><span className="legend-dot"></span> Recorded route</span><span>GPS powered</span></div></div>
    </section>
    <section className="panel history-panel"><div className="history-head"><div><p className="eyebrow">YOUR JOURNEY</p><h2>Recent activities</h2></div><span className="history-count">{sessions.length} saved</span></div>
-    {sessions.length===0?<div className="empty-state"><div className="empty-icon"><Footprints size={22}/></div><div><strong>Your first activity starts here</strong><p>Complete a walk or run and it will show up here.</p></div></div>:<div className="session-list">{sessions.slice(0,5).map(s=><div className="session-row" key={s.id}><div className="session-symbol">{s.kind==='Run'?<Activity size={18}/>:<Footprints size={18}/>}</div><div className="session-info"><strong>{s.kind}</strong><span>{s.date}</span></div><div className="session-stat"><strong>{fmtDistance(s.distance)} km</strong><span>{fmtTime(s.seconds)}{s.steps!=null&&` · ${s.steps} steps`}</span></div><ArrowUpRight size={17} className="row-arrow"/></div>)}</div>}
+    {sessions.length===0?<div className="empty-state"><div className="empty-icon"><Footprints size={22}/></div><div><strong>Your first activity starts here</strong><p>Complete a walk or run and it will show up here.</p></div></div>:<div className="session-list">{sessions.map(s=><div className="session-row" key={s.id}><button className="session-open" onClick={()=>setOpenId(s.id)}><div className="session-symbol">{s.kind==='Run'?<Activity size={18}/>:<Footprints size={18}/>}</div><div className="session-info"><strong>{s.kind}</strong><span>{s.date}</span></div><div className="session-stat"><strong>{fmtDistance(s.distance)} km</strong><span>{fmtTime(s.seconds)}{s.steps!=null&&` · ${s.steps} steps`}</span></div><ArrowUpRight size={17} className="row-arrow"/></button><button className="text-btn danger" onClick={()=>remove(s.id)}>Delete</button></div>)}</div>}
    </section>
    <footer>RUNTRACK <span>·</span> MOVE AT YOUR OWN PACE <span>·</span> PHASE 01</footer>
   </main>
+  {open&&<SessionDetail title={open.kind} date={open.date} route={open.route} onClose={()=>setOpenId(null)} onDelete={()=>remove(open.id)} stats={[['STEPS',open.steps?.toLocaleString()??'--'],['DISTANCE',`${fmtDistance(open.distance)} km`],['TIME',fmtTime(open.seconds)],['PACE',`${open.pace} /km`]]}/>}
  </div>;
 }
