@@ -7,7 +7,8 @@ export function createStepDetector(onSteps: (n: number) => void) {
     const dt = Math.min((t - prevT) / 1000, 0.2); prevT = t;
     gravity += (mag - gravity) * (dt / (0.8 + dt));          // slow low-pass = gravity
     smooth += (mag - gravity - smooth) * (dt / (0.04 + dt)); // remove sensor noise
-    const threshold = Math.max(0.9, level * 0.5);            // m/s²
+    if (t - lastPeak > 1000) level += (1.2 - level) * dt;    // forget old jolts
+    const threshold = Math.min(2, Math.max(0.8, level * 0.4)); // m/s², capped so it can never lock out walking
     if (smooth > threshold) { above = true; peak = Math.max(peak, smooth); return; }
     if (!above || smooth > 0) return;                        // wait for the down-swing
     above = false;
@@ -15,7 +16,7 @@ export function createStepDetector(onSteps: (n: number) => void) {
     const gap = t - lastPeak;
     if (gap < 260 || height > 25) return;                    // too fast, or a hard knock
     lastPeak = t;
-    level = level * 0.8 + height * 0.2;
+    level = level * 0.8 + Math.min(height, 6) * 0.2;
     if (gap > 2000) { streak = 1; return; }
     streak += 1;
     if (streak === 6) onSteps(6);                            // ignore random shakes
